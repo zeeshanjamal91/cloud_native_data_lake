@@ -1,0 +1,8 @@
+-- FACT_SALES links to all four dimensions via surrogate keys:
+--   date_key      -> DIM_DATE.date_key
+--   customer_key  -> DIM_CUSTOMER.customer_key
+--   product_key   -> DIM_PRODUCT.product_key
+--   seller_key    -> DIM_SELLER.seller_key
+--
+-- Measures: price, freight_value, total_payment_value, review_score
+-- Degenerate dimensions: order_id, order_item_id

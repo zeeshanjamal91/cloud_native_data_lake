@@ -1,0 +1,67 @@
+# Olist Data Lakehouse — Apache Airflow (local)
+# Airflow 3.3.x — uses SimpleAuthManager (default in Airflow 3; no `airflow users` CLI)
+
+x-airflow-common: &airflow-common
+  build:
+    context: .
+    dockerfile: Dockerfile.airflow
+  image: olist-airflow:local
+  env_file:
+    - .env
+  environment:
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+    # Airflow 3 auth: SimpleAuthManager (replaces Airflow 2 FAB + `airflow users create`)
+    # Demo/local only — any UI visitor is treated as admin (no login/password needed)
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"
+    JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
+    OLIST_PROJECT_DIR: /opt/olist
+  volumes:
+    - ./dags:/opt/airflow/dags
+    - ./logs:/opt/airflow/logs
+    - ./plugins:/opt/airflow/plugins
+    - .:/opt/olist
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - airflow-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 5s
+      retries: 5
+    restart: unless-stopped
+
+  airflow-init:
+    <<: *airflow-common
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        set -e
+        echo "Running Airflow 3 database migration..."
+        airflow db migrate
+        echo "Registering DAGs in metadata database..."
+        airflow dags reserialize
+        echo "Airflow metadata DB ready."
+    restart: "no"
+
+  airflow:
+    <<: *airflow-common
+    command: standalone
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+volumes:
+  airflow-postgres:
